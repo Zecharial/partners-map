@@ -67,6 +67,7 @@ details summary .mn{font-weight:700}
   <header>
     <div><h1>לוח <span>ביקורים</span></h1><p class="sub" id="asof">טוען נתונים...</p><p class="sub"><a href="./" style="color:inherit">→ חזרה למפת השותפים</a></p></div>
     <div class="filters">
+      <select id="roundsel" aria-label="סבב" hidden></select>
       <select id="period" aria-label="תקופה"><option value="30">30 הימים האחרונים</option><option value="90">90 הימים האחרונים</option><option value="0">כל הזמן</option></select>
       <select id="repsel" aria-label="נציג"><option value="">כל הנציגים</option></select>
     </div>
@@ -83,6 +84,7 @@ const fmt = t => new Date(t).toLocaleDateString('he-IL', { day: 'numeric', month
 const fmtT = t => fmt(t) + ' ' + new Date(t).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' });  // תאריך ושעה, לפי שעון ישראל
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
 const safeImg = u => /^data:image\/(jpeg|png|webp);base64,/.test(u || '') ? u : '';
+let VALL = [], ROUND = 1, RD = 1, HIST = [], CUR = { done: [], claims: [] };
 let D = null, V = [], CL = {}, AD = {}, mallLimit = 25, mq = '', oc = '', KEY = '';
 
 function pill(s) { const i = STAT.indexOf(s); return `<span class="pill s${i}">${ICON[i] || ''} ${esc(s)}</span>`; }
@@ -142,9 +144,9 @@ function draw() {
   // תגמול לנציג לפי מדרגת הקופאיות הגבוהה ביותר שהגיע אליה
   const TIERS = [[200, 5000], [100, 2000], [75, 1500], [50, 1000], [25, 400], [10, 150]];
   const pay = k => (TIERS.find(t => k >= t[0]) || [0, 0])[1], nis = n => n.toLocaleString('he-IL') + ' ₪';
-  // התגמול נספר תמיד על כל הזמן, בלי תלות בתקופה שנבחרה: הביקור האחרון של הנציג בכל סניף
+  // התגמול נספר תמיד על כל הזמן וכל הסבבים, בלי תלות בתקופה או בסבב שנבחרו
   const kAllBy = {};
-  V.forEach(v => { if (v.k == null) return; const o = kAllBy[v.by] || (kAllBy[v.by] = {}), key = v.m + '|' + v.c; if (!(o[key] && o[key].t > v.t)) o[key] = v; });
+  VALL.forEach(v => { if (v.k == null) return; const o = kAllBy[v.by] || (kAllBy[v.by] = {}), key = v.m + '|' + v.c; if (!(o[key] && o[key].k >= v.k)) o[key] = v; });  // סניף שבוקר שוב (גם בסבב נוסף) נספר פעם אחת, לפי המספר הגבוה שתועד בו
   const kAll = n => Object.values(kAllBy[n] || {}).reduce((t, v) => t + (v.k || 0), 0);
   const payAll = repNames.reduce((t, n) => t + pay(kAll(n)), 0);
   const repRows = repNames.map(n => { const r = byRep[n] || { n: 0, lt: 0, malls: new Set(), ks: {} };
@@ -188,6 +190,13 @@ function draw() {
     </section></div>`;
 }
 let REPS = [];
+/* בחירת סבב: הביקורים והשיוכים שמוצגים הם של הסבב שנבחר. התגמול נספר תמיד על כל הסבבים. */
+function pickRound() {
+  V = RD ? VALL.filter(v => (v.r || 1) === RD) : VALL;
+  CL = {};
+  if (RD && RD !== ROUND) HIST.filter(h => h.r === RD).forEach(h => { if (h.done) CL[h.m] = '✓ הושלם · ' + h.by; else if (!CL[h.m]) CL[h.m] = h.by + ' (לא הושלם)'; });
+  else { CUR.done.forEach(c => CL[c.m] = '✓ הושלם · ' + c.by); CUR.claims.forEach(c => CL[c.m] = c.by); }
+}
 async function init() {
   const u = new URL(location.href), k = u.searchParams.get('key');
   if (k) store('pm_admin', k);
@@ -197,11 +206,14 @@ async function init() {
   try {
     const [d, r] = await Promise.all([fetch('data.json').then(x => x.json()), fetch(API + '?action=dash&key=' + encodeURIComponent(key)).then(x => x.json())]);
     if (!r.ok) throw new Error('key');
-    D = d; const live = new Set(D.chains.map(c => c.n)); V = r.visits.filter(v => live.has(v.c));  // ביקורים ברשתות שירדו מהמיפוי לא מוצגים
-    REPS = r.reps || []; CL = {}; (r.done || []).forEach(c => CL[c.m] = '✓ הושלם · ' + c.by); (r.claims || []).forEach(c => CL[c.m] = c.by);
+    D = d; const live = new Set(D.chains.map(c => c.n)); VALL = r.visits.filter(v => live.has(v.c));  // ביקורים ברשתות שירדו מהמיפוי לא מוצגים
+    REPS = r.reps || []; ROUND = r.round || 1; RD = ROUND; HIST = r.hist || []; CUR = { done: r.done || [], claims: r.claims || [] };
+    const rsel = $('roundsel'); rsel.hidden = ROUND < 2;
+    rsel.innerHTML = Array.from({ length: ROUND }, (_, i) => ROUND - i).map(n => `<option value="${n}">סבב ${n}${n === ROUND ? ' (נוכחי)' : ''}</option>`).join('') + '<option value="0">כל הסבבים</option>';
+    pickRound();
     AD = {}; const ci = Object.fromEntries(D.chains.map((c, i) => [c.n, i])), mi = Object.fromEntries(D.malls.map(m => [m.i, m]));
     (r.adds || []).forEach(a => { const m = mi[a.m], i = ci[a.c]; if (!m || i == null || m.s.includes(i)) return; m.s.push(i); AD[a.m + '|' + a.c] = a.by; });  // רשתות שנציגים הוסיפו למתחמים
-    $('repsel').innerHTML = '<option value="">כל הנציגים</option>' + [...new Set([...REPS, ...V.map(v => v.by)])].sort().map(n => `<option>${esc(n)}</option>`).join('');
+    $('repsel').innerHTML = '<option value="">כל הנציגים</option>' + [...new Set([...REPS, ...VALL.map(v => v.by)])].sort().map(n => `<option>${esc(n)}</option>`).join('');
     $('asof').textContent = 'מעודכן ל-' + new Date().toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }) + ' · מקור: גיליון הביקורים';
     draw();
   } catch (e) {
@@ -209,6 +221,7 @@ async function init() {
     $('asof').textContent = '';
   }
 }
+$('roundsel').addEventListener('change', e => { RD = +e.target.value; pickRound(); draw(); });
 $('period').addEventListener('change', draw); $('repsel').addEventListener('change', draw);
 $('main').addEventListener('click', e => { if (e.target.id === 'mmore') { mallLimit += 25; draw(); } });
 $('main').addEventListener('change', e => { if (e.target.id === 'oc') { oc = e.target.value; draw(); } });
