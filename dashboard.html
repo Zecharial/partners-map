@@ -146,7 +146,7 @@ function draw() {
   const pay = k => (TIERS.find(t => k >= t[0]) || [0, 0])[1], nis = n => n.toLocaleString('he-IL') + ' ₪';
   // התגמול נספר תמיד על כל הזמן וכל הסבבים, בלי תלות בתקופה או בסבב שנבחרו
   const kAllBy = {};
-  VALL.forEach(v => { if (v.k == null) return; const o = kAllBy[v.by] || (kAllBy[v.by] = {}), key = v.m + '|' + v.c; if (!(o[key] && o[key].k >= v.k)) o[key] = v; });  // סניף שבוקר שוב (גם בסבב נוסף) נספר פעם אחת, לפי המספר הגבוה שתועד בו
+  VALL.forEach(v => { if (v.k == null) return; const o = kAllBy[v.by] || (kAllBy[v.by] = {}), key = v.m + '|' + v.c + '|' + (v.r || 1); if (!(o[key] && o[key].t > v.t)) o[key] = v; });  // כל סבב נספר מחדש; בתוך סבב, סניף נספר פעם אחת לפי הביקור האחרון בו
   const kAll = n => Object.values(kAllBy[n] || {}).reduce((t, v) => t + (v.k || 0), 0);
   const payAll = repNames.reduce((t, n) => t + pay(kAll(n)), 0);
   const repRows = repNames.map(n => { const r = byRep[n] || { n: 0, lt: 0, malls: new Set(), ks: {} };
@@ -183,7 +183,7 @@ function draw() {
       <div class="card scroll" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>רשת (לחיצה מציגה את המתחמים)</th><th>סניפים שבוקרו</th><th>קופאיות</th><th>ביקור אחרון</th></tr></thead><tbody>${chRows}</tbody></table></div></section>
     <section><h2>פעילות לפי נציג</h2>
       <div class="card scroll"><table><thead><tr><th>נציג</th><th>ביקורים</th><th>מתחמים שבוקרו</th><th>קופאיות</th><th>תגמול</th><th>מתחמים על שמו</th><th>ביקור אחרון</th></tr></thead><tbody>${repRows || '<tr><td colspan="7" class="muted">אין נציגים פעילים בגיליון.</td></tr>'}</tbody>${repRows ? `<tfoot><tr><td colspan="3"><strong>סך כל התגמולים</strong></td><td class="num"><strong>${repNames.reduce((t, n) => t + kSum(n), 0).toLocaleString('he-IL')}</strong></td><td class="num"><strong>${nis(payAll)}</strong></td><td colspan="2"></td></tr></tfoot>` : ''}</table></div>
-      <p class="sub">מדרגות התגמול: ${TIERS.slice().reverse().map(t => `מ-${t[0]} קופאיות ${nis(t[1])}`).join(', ')}. התגמול מחושב תמיד לפי כל הקופאיות שהנציג תיעד מתחילת הפעילות, גם כשנבחרה תקופה קצרה יותר.</p>
+      <p class="sub">מדרגות התגמול: ${TIERS.slice().reverse().map(t => `מ-${t[0]} קופאיות ${nis(t[1])}`).join(', ')}. התגמול מחושב תמיד לפי כל הקופאיות שהנציג תיעד מתחילת הפעילות, בכל הסבבים יחד: סניף שבוקר שוב בסבב נוסף נספר שוב.</p>
     </section>
     <section><h2>ביקורים אחרונים</h2>
       ${feed ? `<div class="feed">${feed}</div>` : `<div class="state">עדיין אין ביקורים בתקופה שנבחרה.</div>`}
