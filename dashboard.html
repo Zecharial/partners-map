@@ -141,9 +141,10 @@ function draw() {
   const kSum = n => Object.values(byRep[n]?.ks || {}).reduce((t, v) => t + (v.k || 0), 0);
   repNames.sort((a, b) => kSum(b) - kSum(a) || (byRep[b]?.n || 0) - (byRep[a]?.n || 0));  // סדר יורד לפי מספר הקופאיות
   const maxN = Math.max(1, ...Object.values(byRep).map(r => r.n));
-  // תגמול לנציג לפי מדרגת הקופאיות הגבוהה ביותר שהגיע אליה
-  const TIERS = [[200, 5000], [100, 2000], [75, 1500], [50, 1000], [25, 400], [10, 150]];
-  const pay = k => (TIERS.find(t => k >= t[0]) || [0, 0])[1], nis = n => n.toLocaleString('he-IL') + ' ₪';
+  // תגמול לנציג: כל 200 קופאיות מזכות ב-5,000 ₪, והיתרה שמעבר לכפולה של 200 מתוגמלת לפי המדרגה הגבוהה ביותר שהגיעה אליה
+  const FULL = 200, FULL_PAY = 5000;
+  const TIERS = [[100, 2000], [75, 1500], [50, 1000], [25, 400], [10, 150]];
+  const pay = k => Math.floor(k / FULL) * FULL_PAY + (TIERS.find(t => k % FULL >= t[0]) || [0, 0])[1], nis = n => n.toLocaleString('he-IL') + ' ₪';
   // התגמול נספר תמיד על כל הזמן וכל הסבבים, בלי תלות בתקופה או בסבב שנבחרו
   const kAllBy = {};
   VALL.forEach(v => { if (v.k == null) return; const o = kAllBy[v.by] || (kAllBy[v.by] = {}), key = v.m + '|' + v.c + '|' + (v.r || 1); if (!(o[key] && o[key].t > v.t)) o[key] = v; });  // כל סבב נספר מחדש; בתוך סבב, סניף נספר פעם אחת לפי הביקור האחרון בו
@@ -183,7 +184,7 @@ function draw() {
       <div class="card scroll" style="max-height:560px;overflow-y:auto"><table><thead><tr><th>רשת (לחיצה מציגה את המתחמים)</th><th>סניפים שבוקרו</th><th>קופאיות</th><th>ביקור אחרון</th></tr></thead><tbody>${chRows}</tbody></table></div></section>
     <section><h2>פעילות לפי נציג</h2>
       <div class="card scroll"><table><thead><tr><th>נציג</th><th>ביקורים</th><th>מתחמים שבוקרו</th><th>קופאיות</th><th>תגמול</th><th>מתחמים על שמו</th><th>ביקור אחרון</th></tr></thead><tbody>${repRows || '<tr><td colspan="7" class="muted">אין נציגים פעילים בגיליון.</td></tr>'}</tbody>${repRows ? `<tfoot><tr><td colspan="3"><strong>סך כל התגמולים</strong></td><td class="num"><strong>${repNames.reduce((t, n) => t + kSum(n), 0).toLocaleString('he-IL')}</strong></td><td class="num"><strong>${nis(payAll)}</strong></td><td colspan="2"></td></tr></tfoot>` : ''}</table></div>
-      <p class="sub">מדרגות התגמול: ${TIERS.slice().reverse().map(t => `מ-${t[0]} קופאיות ${nis(t[1])}`).join(', ')}. התגמול מחושב תמיד לפי כל הקופאיות שהנציג תיעד מתחילת הפעילות, בכל הסבבים יחד: סניף שבוקר שוב בסבב נוסף נספר שוב.</p>
+      <p class="sub">מדרגות התגמול: ${TIERS.slice().reverse().map(t => `מ-${t[0]} קופאיות ${nis(t[1])}`).join(', ')}. כל ${FULL} קופאיות מזכות ב-${nis(FULL_PAY)}, והספירה למדרגות מתחילה מחדש: למשל 250 קופאיות הן ${nis(pay(250))} ו-400 קופאיות הן ${nis(pay(400))}. התגמול מחושב תמיד לפי כל הקופאיות שהנציג תיעד מתחילת הפעילות, בכל הסבבים יחד: סניף שבוקר שוב בסבב נוסף נספר שוב.</p>
     </section>
     <section><h2>ביקורים אחרונים</h2>
       ${feed ? `<div class="feed">${feed}</div>` : `<div class="state">עדיין אין ביקורים בתקופה שנבחרה.</div>`}
