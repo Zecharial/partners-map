@@ -42,6 +42,11 @@ textarea{resize:vertical;min-height:64px}
 .seg input{position:absolute;opacity:0;width:0;height:0;padding:0}
 .seg label:has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--surface)}
 .seg label:has(input:focus-visible){outline:3px solid var(--brand);outline-offset:2px}
+.photo{display:flex;align-items:center;gap:12px}
+.photo label{flex:1;flex-direction:row;justify-content:center;text-align:center;padding:12px;border-radius:10px;border:1.5px dashed var(--brand);color:var(--brand);font-weight:500;cursor:pointer}
+.photo input{position:absolute;opacity:0;width:1px;height:1px;padding:0}
+.photo label:has(+input:focus-visible){outline:3px solid var(--brand);outline-offset:2px}
+.photo img{width:64px;height:64px;object-fit:cover;border-radius:10px;flex:none}
 .hint{font-size:.85rem;font-weight:400;color:var(--muted);margin:0}
 .hint.warn{color:var(--warn);font-weight:500}
 .btn{font:inherit;font-weight:700;padding:12px 20px;border-radius:999px;border:0;background:var(--brand);color:#fff;cursor:pointer}
@@ -90,6 +95,9 @@ tr:last-child td{border-bottom:none}
     </div>
     <label id="klab">מספר קופאיות<input type="number" id="k" inputmode="numeric" min="0" max="200" step="1"></label>
     <label>הערה (לא חובה)<textarea id="note" maxlength="900"></textarea></label>
+    <div class="lab">תמונה (לא חובה)
+      <div class="photo"><label for="photo" id="photo-l">צילום או העלאת תמונה</label><input type="file" id="photo" accept="image/*"><img id="pprev" alt="תצוגה מקדימה של התמונה" hidden><button type="button" class="link" id="pdel" hidden>הסרה</button></div>
+    </div>
     <div id="msg" class="msg" hidden role="status"></div>
     <button class="btn" id="go">שמירת הביקור</button>
   </form>
@@ -105,7 +113,21 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const fmtT = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const pad = n => String(n).padStart(2, '0');
-let D = null, KEY = '', ROUND = 1, LAST = {}, mall = null, busy = false;
+let D = null, KEY = '', ROUND = 1, LAST = {}, mall = null, busy = false, photo = '', thumb = '';
+/* התמונה מוקטנת בדפדפן לפני השליחה: גרסה לשמירה ב-Drive וגרסה ממוזערת לדאשבורד */
+function shrink(file, max, q) {
+  return new Promise((ok, bad) => {
+    const im = new Image(), url = URL.createObjectURL(file);
+    im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', q));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); bad(); };
+    im.src = url;
+  });
+}
+function clearPhoto() { photo = thumb = ''; $('photo').value = ''; $('pprev').hidden = true; $('pdel').hidden = true; $('photo-l').textContent = 'צילום או העלאת תמונה'; }
 
 function state(t) { $('state').textContent = t; $('state').hidden = !t; $('f').hidden = !!t; }
 function say(t, cls) { const m = $('msg'); m.hidden = !t; m.textContent = t || ''; m.className = 'msg ' + (cls || ''); }
@@ -166,6 +188,15 @@ $('malls').addEventListener('click', e => { const b = e.target.closest('[data-m]
 $('mallchange').addEventListener('click', () => pickMall(null));
 $('chain').addEventListener('change', () => { say(''); showPrev(); });
 $('status').addEventListener('change', syncStatus);
+$('photo').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  say('');
+  try {
+    photo = await shrink(f, 1280, .75); thumb = await shrink(f, 160, .6);
+    $('pprev').src = thumb; $('pprev').hidden = false; $('pdel').hidden = false; $('photo-l').textContent = 'החלפת התמונה';
+  } catch (err) { clearPhoto(); say('לא הצלחנו לקרוא את התמונה. נסו לבחור תמונה אחרת.', 'err'); }
+});
+$('pdel').addEventListener('click', clearPhoto);
 $('f').addEventListener('submit', async e => {
   e.preventDefault(); if (busy) return;
   const by = $('rep').value, chain = $('chain').value, s = status(), kRaw = $('k').value.trim(), k = parseInt(kRaw, 10);
@@ -181,7 +212,7 @@ $('f').addEventListener('submit', async e => {
   busy = true; $('go').disabled = true; $('go').textContent = 'שומר...'; say('');
   let res = null;
   try {
-    res = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', key: KEY, by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, cs: mall.s.map(i => D.chains[i].n) }) })).json();
+    res = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', key: KEY, by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, photo, thumb, cs: mall.s.map(i => D.chains[i].n) }) })).json();
   } catch (err) {}
   busy = false; $('go').disabled = false; $('go').textContent = 'שמירת הביקור';
   if (!res || !res.ok) return say(res && res.error ? res.error : 'הביקור לא נשמר. בדקו את החיבור לרשת, ושהסקריפט המעודכן פרוס בגיליון.', 'err');
@@ -191,7 +222,7 @@ $('f').addEventListener('submit', async e => {
   $('log').insertAdjacentHTML('afterbegin', `<tr><td>${esc(by)}</td><td>${esc(mall.n)}</td><td>${esc(chain)}</td><td>${esc(s)}</td><td class="num">${v.k == null ? '' : v.k}</td><td class="num">${fmtT(t)}</td></tr>`);
   $('logsec').hidden = false;
   say(`נשמר: ${chain}, ${mall.n}.` + (res.finished ? ' המתחם הושלם.' : '') + ' אפשר להמשיך לסניף הבא באותו מתחם.', 'ok');
-  $('k').value = ''; $('note').value = ''; document.querySelector('input[name=s][value="תקין"]').checked = true; syncStatus();
+  $('k').value = ''; $('note').value = ''; clearPhoto(); document.querySelector('input[name=s][value="תקין"]').checked = true; syncStatus();
   drawChains(); $('chain').focus();
 });
 init();
