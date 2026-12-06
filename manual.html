@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>הזנת ביקור ידנית · מפת השותפים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=Secular+One&display=swap">
+<style>
+/* Layout: טופס בעמודה אחת (נציג ומועד, מתחם, סניף, פרטי הביקור), ומתחתיו מה שהוזן בישיבה הזו */
+:root{--bg:#F2F4F8;--surface:#FFFFFF;--ink:#14213D;--muted:#5B6781;--line:#DCE1EB;--brand:#0B6E6E;--track:#E3E8F0;
+  --signal:#FFC83D;--signal-ink:#3A2A00;--ok:#1B7F4B;--warn:#B45309;--bad:#B42318;
+  --display:"Secular One","Heebo","Arial Hebrew",Arial,sans-serif;--text:"Heebo","Arial Hebrew",Arial,sans-serif;--r:14px}
+@media (prefers-color-scheme: dark){:root{--bg:#0E1626;--surface:#18233A;--ink:#EEF2FA;--muted:#9FADC8;--line:#2A3855;--brand:#3FC1BD;--track:#26334F;
+  --ok:#4ADE80;--warn:#FBBF24;--bad:#F87171;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--text);font-size:16px;line-height:1.5}
+.wrap{max-width:640px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 56px;display:flex;flex-direction:column;gap:18px}
+h1{font-family:var(--display);font-weight:400;font-size:1.9rem;line-height:1.1;margin:0}
+h1 span{background:var(--signal);color:var(--signal-ink);padding:0 .3em;border-radius:6px}
+h2{font-family:var(--display);font-weight:400;font-size:1.15rem;margin:0}
+.sub{color:var(--muted);margin:2px 0 0;font-size:.9rem}
+a{color:var(--brand)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:14px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+label,.lab{display:flex;flex-direction:column;gap:5px;font-weight:500;font-size:.92rem;min-width:0}
+select,input,textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-width:0}
+textarea{resize:vertical;min-height:64px}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.list{border:1.5px solid var(--line);border-radius:10px;max-height:232px;overflow-y:auto;background:var(--bg)}
+.list button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:start;font:inherit;padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.list button:last-child{border-bottom:0}
+.list button:hover{background:var(--track)}
+.list button small{color:var(--muted);white-space:nowrap}
+.list .none{padding:12px;color:var(--muted);font-size:.9rem}
+.picked{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--brand);font-weight:700}
+.picked small{font-weight:400;color:var(--muted)}
+.link{font:inherit;font-size:.88rem;font-weight:500;border:0;background:none;color:var(--brand);cursor:pointer;padding:0;text-decoration:underline;white-space:nowrap}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg label{flex-direction:row;justify-content:center;align-items:center;padding:10px 6px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-weight:700;text-align:center}
+.seg input{position:absolute;opacity:0;width:0;height:0;padding:0}
+.seg label:has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--surface)}
+.seg label:has(input:focus-visible){outline:3px solid var(--brand);outline-offset:2px}
+.hint{font-size:.85rem;font-weight:400;color:var(--muted);margin:0}
+.hint.warn{color:var(--warn);font-weight:500}
+.btn{font:inherit;font-weight:700;padding:12px 20px;border-radius:999px;border:0;background:var(--brand);color:#fff;cursor:pointer}
+@media (prefers-color-scheme: dark){.btn{color:#06201F}}
+.btn[disabled]{opacity:.55;cursor:default}
+.msg{padding:10px 12px;border-radius:10px;font-weight:500;font-size:.92rem}
+.msg.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.msg.err{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.state{padding:40px 20px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:var(--r)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--muted);font-size:.8rem;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>הזנת ביקור <span>ידנית</span></h1>
+    <p class="sub">לביקורים שלא תועדו דרך האתר. הביקור נרשם בגיליון על שם הנציג, במועד שנבחר.</p>
+    <p class="sub"><a href="dashboard.html" style="color:inherit">→ חזרה ללוח הביקורים</a></p>
+  </header>
+  <div id="state" class="state">טוען נתונים...</div>
+  <form id="f" class="card" hidden novalidate>
+    <div class="row">
+      <label>נציג<select id="rep" required></select></label>
+      <label>תאריך הביקור<input type="date" id="date" required></label>
+      <label>שעה<input type="time" id="time" required></label>
+    </div>
+    <div class="lab">מתחם
+      <div id="mallpick">
+        <input type="search" id="mq" placeholder="חיפוש לפי שם מתחם או עיר" autocomplete="off" aria-label="חיפוש מתחם">
+        <div class="list" id="malls" style="margin-top:8px"></div>
+      </div>
+      <div class="picked" id="mallsel" hidden><span id="mallname"></span><button type="button" class="link" id="mallchange">החלפת מתחם</button></div>
+    </div>
+    <label>סניף (רשת במתחם)<select id="chain" required disabled><option value="">קודם בוחרים מתחם</option></select></label>
+    <p class="hint warn" id="prev" hidden></p>
+    <div class="lab">סטטוס
+      <div class="seg" id="status">
+        <label><input type="radio" name="s" value="תקין" checked>תקין</label>
+        <label><input type="radio" name="s" value="יש בעיה">יש בעיה</label>
+        <label><input type="radio" name="s" value="סניף סגור">סניף סגור</label>
+      </div>
+    </div>
+    <label id="klab">מספר קופאיות<input type="number" id="k" inputmode="numeric" min="0" max="200" step="1"></label>
+    <label>הערה (לא חובה)<textarea id="note" maxlength="900"></textarea></label>
+    <div id="msg" class="msg" hidden role="status"></div>
+    <button class="btn" id="go">שמירת הביקור</button>
+  </form>
+  <section id="logsec" hidden style="display:flex;flex-direction:column;gap:10px">
+    <h2>הוזנו עכשיו</h2>
+    <div class="card" style="padding:4px 6px"><table><thead><tr><th>נציג</th><th>מתחם</th><th>סניף</th><th>סטטוס</th><th>קופאיות</th><th>מועד</th></tr></thead><tbody id="log"></tbody></table></div>
+  </section>
+</div>
+<script>
+const API = "https://script.google.com/macros/s/AKfycbxhZaCkfzyOQfSsrlGWTc4DH9TaEPVk2fbt9TjNSP-Q4LDqe5xrmMS7QwZgIDRzH-Y/exec";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+const fmtT = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const pad = n => String(n).padStart(2, '0');
+let D = null, KEY = '', ROUND = 1, LAST = {}, mall = null, busy = false;
+
+function state(t) { $('state').textContent = t; $('state').hidden = !t; $('f').hidden = !!t; }
+function say(t, cls) { const m = $('msg'); m.hidden = !t; m.textContent = t || ''; m.className = 'msg ' + (cls || ''); }
+function status() { return document.querySelector('input[name=s]:checked').value; }
+function setNow() { const n = new Date(); $('date').value = n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate()); $('time').value = pad(n.getHours()) + ':' + pad(n.getMinutes()); $('date').max = $('date').value; }
+
+function drawMalls() {
+  const q = $('mq').value.trim();
+  const hits = D.malls.filter(m => !q || (m.n + ' ' + m.c).includes(q)).sort((a, b) => a.n.localeCompare(b.n, 'he')).slice(0, 60);
+  $('malls').innerHTML = hits.length ? hits.map(m => `<button type="button" data-m="${esc(m.i)}"><span>${esc(m.n)}</span><small>${esc(m.c)} · ${m.s.length} סניפים</small></button>`).join('') : '<div class="none">לא נמצא מתחם מתאים.</div>';
+}
+function pickMall(m) {
+  mall = m; say('');
+  $('mallpick').hidden = !!m; $('mallsel').hidden = !m;
+  const sel = $('chain'); sel.disabled = !m;
+  if (!m) { sel.innerHTML = '<option value="">קודם בוחרים מתחם</option>'; $('prev').hidden = true; $('mq').focus(); return; }
+  $('mallname').innerHTML = `${esc(m.n)} <small>· ${esc(m.c)}</small>`;
+  drawChains();
+}
+/* ליד כל סניף: האם כבר תועד בסבב הנוכחי, כדי שלא יוזן פעמיים בטעות */
+function drawChains(keep) {
+  const names = mall.s.map(i => D.chains[i].n).sort((a, b) => a.localeCompare(b, 'he'));
+  $('chain').innerHTML = '<option value="">בחירת סניף</option>' + names.map(n => { const v = LAST[mall.i + '|' + n]; return `<option value="${esc(n)}">${esc(n)}${v ? ' · תועד ' + fmtT(v.t).split(',')[0] : ''}</option>`; }).join('');
+  if (keep) $('chain').value = keep;
+  showPrev();
+}
+function showPrev() {
+  const v = mall && LAST[mall.i + '|' + $('chain').value], p = $('prev');
+  p.hidden = !v;
+  if (v) p.textContent = `שימו לב: בסניף הזה כבר תועד ביקור בסבב הנוכחי, ב-${fmtT(v.t)}, על ידי ${v.by} (${v.s}${v.k != null ? ', ' + v.k + ' קופאיות' : ''}).`;
+}
+function syncStatus() { const closed = status() === 'סניף סגור'; $('klab').hidden = closed; }
+
+async function init() {
+  const u = new URL(location.href), k = u.searchParams.get('key');
+  if (k) { store('pm_admin', k); u.searchParams.delete('key'); history.replaceState(null, '', u); }
+  KEY = k || store('pm_admin');
+  if (!API) return state('הטופס עדיין לא חובר לגיליון הביקורים.');
+  if (!KEY) return state('כדי להזין ביקורים צריך להיכנס דרך הקישור שמופיע בלשונית "הגדרות" בגיליון.');
+  try {
+    const [d, r] = await Promise.all([fetch('data.json').then(x => x.json()), fetch(API + '?action=dash&key=' + encodeURIComponent(KEY)).then(x => x.json())]);
+    if (!r.ok) throw new Error('key');
+    D = d; ROUND = r.round || 1;
+    const ci = Object.fromEntries(D.chains.map((c, i) => [c.n, i])), mi = Object.fromEntries(D.malls.map(m => [m.i, m]));
+    (r.adds || []).forEach(a => { const m = mi[a.m], i = ci[a.c]; if (m && i != null && !m.s.includes(i)) m.s.push(i); });  // רשתות שנציגים הוסיפו למתחמים
+    r.visits.forEach(v => { if ((v.r || 1) !== ROUND) return; const key = v.m + '|' + v.c; if (!LAST[key] || LAST[key].t < v.t) LAST[key] = v; });
+    const reps = r.reps || [];
+    $('rep').innerHTML = '<option value="">בחירת נציג</option>' + reps.slice().sort((a, b) => a.localeCompare(b, 'he')).map(n => `<option>${esc(n)}</option>`).join('');
+    const lastRep = store('pm_manual_rep'); if (reps.includes(lastRep)) $('rep').value = lastRep;
+    setNow(); drawMalls(); syncStatus(); state('');
+  } catch (e) {
+    state(e.message === 'key' ? 'הקישור אינו תקף. יש להיכנס דרך הקישור העדכני בלשונית "הגדרות" בגיליון.' : 'הנתונים לא נטענו. בדקו את החיבור לרשת ורעננו את הדף.');
+  }
+}
+
+$('mq').addEventListener('input', drawMalls);
+$('malls').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) pickMall(D.malls.find(m => m.i === b.dataset.m)); });
+$('mallchange').addEventListener('click', () => pickMall(null));
+$('chain').addEventListener('change', () => { say(''); showPrev(); });
+$('status').addEventListener('change', syncStatus);
+$('f').addEventListener('submit', async e => {
+  e.preventDefault(); if (busy) return;
+  const by = $('rep').value, chain = $('chain').value, s = status(), kRaw = $('k').value.trim(), k = parseInt(kRaw, 10);
+  const t = new Date($('date').value + 'T' + $('time').value).getTime();
+  if (!by) return say('צריך לבחור נציג.', 'err');
+  if (!$('date').value || !$('time').value || isNaN(t)) return say('צריך למלא תאריך ושעה.', 'err');
+  if (t > Date.now() + 5 * 6e4) return say('אי אפשר להזין ביקור במועד עתידי.', 'err');
+  if (!mall) return say('צריך לבחור מתחם.', 'err');
+  if (!chain) return say('צריך לבחור סניף.', 'err');
+  if (s !== 'סניף סגור' && (kRaw === '' || isNaN(k) || k < 0 || k > 200 || String(k) !== kRaw)) return say('צריך למלא מספר קופאיות, בין 0 ל-200.', 'err');
+  const prev = LAST[mall.i + '|' + chain];
+  if (prev && !confirm(`בסניף הזה כבר תועד ביקור בסבב הנוכחי (${fmtT(prev.t)}, ${prev.by}). להזין ביקור נוסף?`)) return;
+  busy = true; $('go').disabled = true; $('go').textContent = 'שומר...'; say('');
+  let res = null;
+  try {
+    res = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', key: KEY, by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, cs: mall.s.map(i => D.chains[i].n) }) })).json();
+  } catch (err) {}
+  busy = false; $('go').disabled = false; $('go').textContent = 'שמירת הביקור';
+  if (!res || !res.ok) return say(res && res.error ? res.error : 'הביקור לא נשמר. בדקו את החיבור לרשת, ושהסקריפט המעודכן פרוס בגיליון.', 'err');
+  store('pm_manual_rep', by);
+  const v = { m: mall.i, c: chain, t, s, by, k: s === 'סניף סגור' ? null : k };
+  if (!prev || prev.t < t) LAST[mall.i + '|' + chain] = v;
+  $('log').insertAdjacentHTML('afterbegin', `<tr><td>${esc(by)}</td><td>${esc(mall.n)}</td><td>${esc(chain)}</td><td>${esc(s)}</td><td class="num">${v.k == null ? '' : v.k}</td><td class="num">${fmtT(t)}</td></tr>`);
+  $('logsec').hidden = false;
+  say(`נשמר: ${chain}, ${mall.n}.` + (res.finished ? ' המתחם הושלם.' : '') + ' אפשר להמשיך לסניף הבא באותו מתחם.', 'ok');
+  $('k').value = ''; $('note').value = ''; document.querySelector('input[name=s][value="תקין"]').checked = true; syncStatus();
+  drawChains(); $('chain').focus();
+});
+init();
+</script>
+</body>
+</html>
