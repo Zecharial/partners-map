@@ -68,6 +68,7 @@ tr:last-child td{border-bottom:none}
   <header>
     <h1>הזנת ביקור <span>ידנית</span></h1>
     <p class="sub">לביקורים שלא תועדו דרך האתר. הביקור נרשם בגיליון על שם הנציג, במועד שנבחר.</p>
+    <p class="sub"><a href="team.html" style="color:inherit">→ מה כבר הוזן ומה לא: מצב ההזנה</a></p>
     <p class="sub" id="dashlink" hidden><a href="dashboard.html" style="color:inherit">→ חזרה ללוח הביקורים</a></p>
   </header>
   <div id="state" class="state">טוען נתונים...</div>
@@ -85,6 +86,7 @@ tr:last-child td{border-bottom:none}
       <div class="picked" id="mallsel" hidden><span id="mallname"></span><button type="button" class="link" id="mallchange">החלפת מתחם</button></div>
     </div>
     <label>סניף (רשת במתחם)<select id="chain" required disabled><option value="">קודם בוחרים מתחם</option></select></label>
+    <p class="hint" id="mstat" hidden></p>
     <p class="hint warn" id="prev" hidden></p>
     <div class="lab">סטטוס
       <div class="seg" id="status">
@@ -143,7 +145,7 @@ function pickMall(m) {
   mall = m; say('');
   $('mallpick').hidden = !!m; $('mallsel').hidden = !m;
   const sel = $('chain'); sel.disabled = !m;
-  if (!m) { sel.innerHTML = '<option value="">קודם בוחרים מתחם</option>'; $('prev').hidden = true; $('mq').focus(); return; }
+  if (!m) { sel.innerHTML = '<option value="">קודם בוחרים מתחם</option>'; $('prev').hidden = true; $('mstat').hidden = true; $('mq').focus(); return; }
   $('mallname').innerHTML = `${esc(m.n)} <small>· ${esc(m.c)}</small>`;
   drawChains();
 }
@@ -152,12 +154,14 @@ function drawChains(keep) {
   const names = mall.s.map(i => D.chains[i].n).sort((a, b) => a.localeCompare(b, 'he'));
   $('chain').innerHTML = '<option value="">בחירת סניף</option>' + names.map(n => { const v = LAST[mall.i + '|' + n]; return `<option value="${esc(n)}">${esc(n)}${v ? ' · תועד ' + fmtT(v.t).split(',')[0] : ''}</option>`; }).join('');
   if (keep) $('chain').value = keep;
+  const left = names.filter(n => !LAST[mall.i + '|' + n]), ms = $('mstat'); ms.hidden = false;
+  ms.textContent = left.length ? `במתחם הזה הוזנו ${names.length - left.length} מתוך ${names.length} סניפים. נשארו: ${left.join(', ')}.` : `כל ${names.length} הסניפים במתחם הזה כבר הוזנו.`;
   showPrev();
 }
 function showPrev() {
   const v = mall && LAST[mall.i + '|' + $('chain').value], p = $('prev');
   p.hidden = !v;
-  if (v) p.textContent = `שימו לב: בסניף הזה כבר תועד ביקור בסבב הנוכחי, ב-${fmtT(v.t)}.`;
+  if (v) p.textContent = `שימו לב: בסניף הזה כבר הוזן ביקור בסבב הנוכחי, ב-${fmtT(v.t)}${v.by ? ', על ידי ' + v.by : ''}. אין צורך להזין אותו שוב.`;
 }
 function syncStatus() { const closed = status() === 'סניף סגור'; $('klab').hidden = closed; }
 
@@ -175,6 +179,7 @@ async function init() {
     $('rep').innerHTML = '<option value="">בחירת נציג</option>' + reps.slice().sort((a, b) => a.localeCompare(b, 'he')).map(n => `<option>${esc(n)}</option>`).join('');
     const lastRep = store('pm_manual_rep'); if (reps.includes(lastRep)) $('rep').value = lastRep;
     setNow(); drawMalls(); syncStatus(); state('');
+    const pm = new URL(location.href).searchParams.get('m'), pre = pm && D.malls.find(m => m.i === pm); if (pre) pickMall(pre);  // קישור ממצב ההזנה פותח את הטופס על המתחם
   } catch (e) {
     state('הנתונים לא נטענו. בדקו את החיבור לרשת ורעננו את הדף.');
   }
@@ -205,13 +210,18 @@ $('f').addEventListener('submit', async e => {
   if (!chain) return say('צריך לבחור סניף.', 'err');
   if (s !== 'סניף סגור' && (kRaw === '' || isNaN(k) || k < 0 || k > 200 || String(k) !== kRaw)) return say('צריך למלא מספר קופאיות, בין 0 ל-200.', 'err');
   const prev = LAST[mall.i + '|' + chain];
-  if (prev && !confirm(`בסניף הזה כבר תועד ביקור בסבב הנוכחי (${fmtT(prev.t)}). להזין ביקור נוסף?`)) return;
+  let force = false;
+  if (prev) { if (!confirm(`בסניף הזה כבר הוזן ביקור בסבב הנוכחי (${fmtT(prev.t)}${prev.by ? ', ' + prev.by : ''}). להזין ביקור נוסף בכל זאת?`)) return; force = true; }
   busy = true; $('go').disabled = true; $('go').textContent = 'שומר...'; say('');
-  let res = null;
+  let res = null, skipped = false;
+  const send = async f => (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', force: f, by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, photo, thumb, cs: mall.s.map(i => D.chains[i].n) }) })).json();
   try {
-    res = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, photo, thumb, cs: mall.s.map(i => D.chains[i].n) }) })).json();
-  } catch (err) {}
+    res = await send(force);
+    /* מישהו אחר הזין את הסניף בינתיים: השרת עוצר, ורק אישור מפורש מזין שוב */
+    if (res && res.dup) { LAST[mall.i + '|' + chain] = res.dup; if (confirm(`הסניף הזה הוזן בינתיים (${fmtT(res.dup.t)}${res.dup.by ? ', ' + res.dup.by : ''}). להזין ביקור נוסף בכל זאת?`)) res = await send(true); else { res = null; skipped = true; } }
+  } catch (err) { res = null; }
   busy = false; $('go').disabled = false; $('go').textContent = 'שמירת הביקור';
+  if (skipped) { drawChains(chain); return say('הביקור לא נשמר, כי הסניף כבר הוזן.', 'err'); }
   if (!res || !res.ok) return say(res && res.error ? res.error : 'הביקור לא נשמר. בדקו את החיבור לרשת, ושהסקריפט המעודכן פרוס בגיליון.', 'err');
   store('pm_manual_rep', by);
   const v = { m: mall.i, c: chain, t, s, by, k: s === 'סניף סגור' ? null : k };
