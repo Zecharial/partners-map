@@ -68,7 +68,7 @@ tr:last-child td{border-bottom:none}
   <header>
     <h1>הזנת ביקור <span>ידנית</span></h1>
     <p class="sub">לביקורים שלא תועדו דרך האתר. הביקור נרשם בגיליון על שם הנציג, במועד שנבחר.</p>
-    <p class="sub"><a href="dashboard.html" style="color:inherit">→ חזרה ללוח הביקורים</a></p>
+    <p class="sub" id="dashlink" hidden><a href="dashboard.html" style="color:inherit">→ חזרה ללוח הביקורים</a></p>
   </header>
   <div id="state" class="state">טוען נתונים...</div>
   <form id="f" class="card" hidden novalidate>
@@ -113,7 +113,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const fmtT = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const pad = n => String(n).padStart(2, '0');
-let D = null, KEY = '', ROUND = 1, LAST = {}, mall = null, busy = false, photo = '', thumb = '';
+let D = null, LAST = {}, mall = null, busy = false, photo = '', thumb = '';
 /* התמונה מוקטנת בדפדפן לפני השליחה: גרסה לשמירה ב-Drive וגרסה ממוזערת לדאשבורד */
 function shrink(file, max, q) {
   return new Promise((ok, bad) => {
@@ -157,29 +157,26 @@ function drawChains(keep) {
 function showPrev() {
   const v = mall && LAST[mall.i + '|' + $('chain').value], p = $('prev');
   p.hidden = !v;
-  if (v) p.textContent = `שימו לב: בסניף הזה כבר תועד ביקור בסבב הנוכחי, ב-${fmtT(v.t)}, על ידי ${v.by} (${v.s}${v.k != null ? ', ' + v.k + ' קופאיות' : ''}).`;
+  if (v) p.textContent = `שימו לב: בסניף הזה כבר תועד ביקור בסבב הנוכחי, ב-${fmtT(v.t)}.`;
 }
 function syncStatus() { const closed = status() === 'סניף סגור'; $('klab').hidden = closed; }
 
 async function init() {
-  const u = new URL(location.href), k = u.searchParams.get('key');
-  if (k) { store('pm_admin', k); u.searchParams.delete('key'); history.replaceState(null, '', u); }
-  KEY = k || store('pm_admin');
+  $('dashlink').hidden = !store('pm_admin');  // הקישור ללוח מוצג רק למי שכבר נכנס אליו מהדפדפן הזה
   if (!API) return state('הטופס עדיין לא חובר לגיליון הביקורים.');
-  if (!KEY) return state('כדי להזין ביקורים צריך להיכנס דרך הקישור שמופיע בלשונית "הגדרות" בגיליון.');
   try {
-    const [d, r] = await Promise.all([fetch('data.json').then(x => x.json()), fetch(API + '?action=dash&key=' + encodeURIComponent(KEY)).then(x => x.json())]);
-    if (!r.ok) throw new Error('key');
-    D = d; ROUND = r.round || 1;
+    const [d, r] = await Promise.all([fetch('data.json').then(x => x.json()), fetch(API + '?action=form').then(x => x.json())]);
+    if (!r.ok) throw new Error('api');
+    D = d;
     const ci = Object.fromEntries(D.chains.map((c, i) => [c.n, i])), mi = Object.fromEntries(D.malls.map(m => [m.i, m]));
     (r.adds || []).forEach(a => { const m = mi[a.m], i = ci[a.c]; if (m && i != null && !m.s.includes(i)) m.s.push(i); });  // רשתות שנציגים הוסיפו למתחמים
-    r.visits.forEach(v => { if ((v.r || 1) !== ROUND) return; const key = v.m + '|' + v.c; if (!LAST[key] || LAST[key].t < v.t) LAST[key] = v; });
+    (r.latest || []).forEach(v => LAST[v.m + '|' + v.c] = v);  // הביקור האחרון בכל סניף בסבב הנוכחי
     const reps = r.reps || [];
     $('rep').innerHTML = '<option value="">בחירת נציג</option>' + reps.slice().sort((a, b) => a.localeCompare(b, 'he')).map(n => `<option>${esc(n)}</option>`).join('');
     const lastRep = store('pm_manual_rep'); if (reps.includes(lastRep)) $('rep').value = lastRep;
     setNow(); drawMalls(); syncStatus(); state('');
   } catch (e) {
-    state(e.message === 'key' ? 'הקישור אינו תקף. יש להיכנס דרך הקישור העדכני בלשונית "הגדרות" בגיליון.' : 'הנתונים לא נטענו. בדקו את החיבור לרשת ורעננו את הדף.');
+    state('הנתונים לא נטענו. בדקו את החיבור לרשת ורעננו את הדף.');
   }
 }
 
@@ -208,11 +205,11 @@ $('f').addEventListener('submit', async e => {
   if (!chain) return say('צריך לבחור סניף.', 'err');
   if (s !== 'סניף סגור' && (kRaw === '' || isNaN(k) || k < 0 || k > 200 || String(k) !== kRaw)) return say('צריך למלא מספר קופאיות, בין 0 ל-200.', 'err');
   const prev = LAST[mall.i + '|' + chain];
-  if (prev && !confirm(`בסניף הזה כבר תועד ביקור בסבב הנוכחי (${fmtT(prev.t)}, ${prev.by}). להזין ביקור נוסף?`)) return;
+  if (prev && !confirm(`בסניף הזה כבר תועד ביקור בסבב הנוכחי (${fmtT(prev.t)}). להזין ביקור נוסף?`)) return;
   busy = true; $('go').disabled = true; $('go').textContent = 'שומר...'; say('');
   let res = null;
   try {
-    res = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', key: KEY, by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, photo, thumb, cs: mall.s.map(i => D.chains[i].n) }) })).json();
+    res = await (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, photo, thumb, cs: mall.s.map(i => D.chains[i].n) }) })).json();
   } catch (err) {}
   busy = false; $('go').disabled = false; $('go').textContent = 'שמירת הביקור';
   if (!res || !res.ok) return say(res && res.error ? res.error : 'הביקור לא נשמר. בדקו את החיבור לרשת, ושהסקריפט המעודכן פרוס בגיליון.', 'err');
