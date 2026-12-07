@@ -78,6 +78,7 @@ tr:last-child td{border-bottom:none}
       <label>תאריך הביקור<input type="date" id="date" required></label>
       <label>שעה<input type="time" id="time" required></label>
     </div>
+    <p class="hint" id="rhint" hidden></p>
     <div class="lab">מתחם
       <div id="mallpick">
         <input type="search" id="mq" placeholder="חיפוש לפי שם מתחם או עיר" autocomplete="off" aria-label="חיפוש מתחם">
@@ -115,7 +116,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
 const fmtT = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 const pad = n => String(n).padStart(2, '0');
-let D = null, LAST = {}, mall = null, busy = false, photo = '', thumb = '';
+let D = null, ALL = [], LAST = {}, STARTS = [], ROUND = 1, PREF = 0, mall = null, busy = false, photo = '', thumb = '';
 /* התמונה מוקטנת בדפדפן לפני השליחה: גרסה לשמירה ב-Drive וגרסה ממוזערת לדאשבורד */
 function shrink(file, max, q) {
   return new Promise((ok, bad) => {
@@ -134,6 +135,18 @@ function clearPhoto() { photo = thumb = ''; $('photo').value = ''; $('pprev').hi
 function state(t) { $('state').textContent = t; $('state').hidden = !t; $('f').hidden = !!t; }
 function say(t, cls) { const m = $('msg'); m.hidden = !t; m.textContent = t || ''; m.className = 'msg ' + (cls || ''); }
 function status() { return document.querySelector('input[name=s]:checked').value; }
+/* סבבים: הסבב של ביקור נקבע לפי המועד שנבחר בטופס. LAST מחזיק את מה שכבר הוזן באותו סבב, כדי שהאזהרות יתאימו לו */
+const rdOf = t => 1 + STARTS.filter(x => t >= x).length;
+const formT = () => new Date($('date').value + 'T' + ($('time').value || '12:00')).getTime();
+const formRd = () => { const t = formT(); return isNaN(t) ? (PREF || ROUND) : rdOf(t); };  // בלי תאריך: הסבב שממנו הגיעו ממצב ההזנה, אחרת הנוכחי
+function relast() {
+  const rd = formRd(); LAST = {};
+  ALL.forEach(v => { if ((v.r || 1) !== rd) return; const k = v.m + '|' + v.c; if (!LAST[k] || LAST[k].t < v.t) LAST[k] = v; });
+  const h = $('rhint'); h.hidden = ROUND < 2;
+  if (ROUND > 1) h.textContent = isNaN(formT()) ? `כדי להזין ביקור ${PREF ? 'לסבב ' + PREF : 'מסבב קודם'} בוחרים את תאריך הביקור. סבב ${ROUND} נפתח ב-${fmtT(STARTS[STARTS.length - 1])}.`
+    : `המועד שנבחר שייך לסבב ${rd}${rd === ROUND ? ' (הנוכחי)' : ' (סבב קודם)'}. סבב ${ROUND} נפתח ב-${fmtT(STARTS[STARTS.length - 1])}.`;
+  if (mall) drawChains($('chain').value);
+}
 function setNow() { const n = new Date(); $('date').value = n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate()); $('time').value = pad(n.getHours()) + ':' + pad(n.getMinutes()); $('date').max = $('date').value; }
 
 function drawMalls() {
@@ -155,13 +168,14 @@ function drawChains(keep) {
   $('chain').innerHTML = '<option value="">בחירת סניף</option>' + names.map(n => { const v = LAST[mall.i + '|' + n]; return `<option value="${esc(n)}">${esc(n)}${v ? ' · תועד ' + fmtT(v.t).split(',')[0] : ''}</option>`; }).join('');
   if (keep) $('chain').value = keep;
   const left = names.filter(n => !LAST[mall.i + '|' + n]), ms = $('mstat'); ms.hidden = false;
-  ms.textContent = left.length ? `במתחם הזה הוזנו ${names.length - left.length} מתוך ${names.length} סניפים. נשארו: ${left.join(', ')}.` : `כל ${names.length} הסניפים במתחם הזה כבר הוזנו.`;
+  const rt = ROUND > 1 ? `בסבב ${formRd()} ` : '';
+  ms.textContent = left.length ? `במתחם הזה ${rt}הוזנו ${names.length - left.length} מתוך ${names.length} סניפים. נשארו: ${left.join(', ')}.` : `במתחם הזה ${rt}כבר הוזנו כל ${names.length} הסניפים.`;
   showPrev();
 }
 function showPrev() {
   const v = mall && LAST[mall.i + '|' + $('chain').value], p = $('prev');
   p.hidden = !v;
-  if (v) p.textContent = `שימו לב: בסניף הזה כבר הוזן ביקור בסבב הנוכחי, ב-${fmtT(v.t)}${v.by ? ', על ידי ' + v.by : ''}. אין צורך להזין אותו שוב.`;
+  if (v) p.textContent = `שימו לב: בסניף הזה כבר הוזן ביקור ${ROUND > 1 ? 'בסבב ' + formRd() : 'בסבב הנוכחי'}, ב-${fmtT(v.t)}${v.by ? ', על ידי ' + v.by : ''}. אין צורך להזין אותו שוב.`;
 }
 function syncStatus() { const closed = status() === 'סניף סגור'; $('klab').hidden = closed; }
 
@@ -174,11 +188,14 @@ async function init() {
     D = d;
     const ci = Object.fromEntries(D.chains.map((c, i) => [c.n, i])), mi = Object.fromEntries(D.malls.map(m => [m.i, m]));
     (r.adds || []).forEach(a => { const m = mi[a.m], i = ci[a.c]; if (m && i != null && !m.s.includes(i)) m.s.push(i); });  // רשתות שנציגים הוסיפו למתחמים
-    (r.latest || []).forEach(v => LAST[v.m + '|' + v.c] = v);  // הביקור האחרון בכל סניף בסבב הנוכחי
+    ALL = r.latest || []; STARTS = r.starts || []; ROUND = STARTS.length + 1;  // הביקור האחרון בכל סניף, בכל סבב
     const reps = r.reps || [];
     $('rep').innerHTML = '<option value="">בחירת נציג</option>' + reps.slice().sort((a, b) => a.localeCompare(b, 'he')).map(n => `<option>${esc(n)}</option>`).join('');
     const lastRep = store('pm_manual_rep'); if (reps.includes(lastRep)) $('rep').value = lastRep;
     setNow(); drawMalls(); syncStatus(); state('');
+    const pr = +new URL(location.href).searchParams.get('r');
+    if (pr >= 1 && pr < ROUND) { PREF = pr; $('date').value = ''; $('time').value = '12:00'; const e = new Date(STARTS[pr - 1]); $('date').max = e.getFullYear() + '-' + pad(e.getMonth() + 1) + '-' + pad(e.getDate()); }  // הגעה מסבב קודם במצב ההזנה: התאריך נבחר ידנית, מתוך אותו סבב
+    relast();
     const pm = new URL(location.href).searchParams.get('m'), pre = pm && D.malls.find(m => m.i === pm); if (pre) pickMall(pre);  // קישור ממצב ההזנה פותח את הטופס על המתחם
   } catch (e) {
     state('הנתונים לא נטענו. בדקו את החיבור לרשת ורעננו את הדף.');
@@ -190,6 +207,7 @@ $('malls').addEventListener('click', e => { const b = e.target.closest('[data-m]
 $('mallchange').addEventListener('click', () => pickMall(null));
 $('chain').addEventListener('change', () => { say(''); showPrev(); });
 $('status').addEventListener('change', syncStatus);
+$('date').addEventListener('change', () => { say(''); relast(); }); $('time').addEventListener('change', () => { say(''); relast(); });
 $('photo').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   say('');
@@ -211,21 +229,21 @@ $('f').addEventListener('submit', async e => {
   if (s !== 'סניף סגור' && (kRaw === '' || isNaN(k) || k < 0 || k > 200 || String(k) !== kRaw)) return say('צריך למלא מספר קופאיות, בין 0 ל-200.', 'err');
   const prev = LAST[mall.i + '|' + chain];
   let force = false;
-  if (prev) { if (!confirm(`בסניף הזה כבר הוזן ביקור בסבב הנוכחי (${fmtT(prev.t)}${prev.by ? ', ' + prev.by : ''}). להזין ביקור נוסף בכל זאת?`)) return; force = true; }
+  if (prev) { if (!confirm(`בסניף הזה כבר הוזן ביקור ${ROUND > 1 ? 'בסבב ' + rdOf(t) : 'בסבב הנוכחי'} (${fmtT(prev.t)}${prev.by ? ', ' + prev.by : ''}). להזין ביקור נוסף בכל זאת?`)) return; force = true; }
   busy = true; $('go').disabled = true; $('go').textContent = 'שומר...'; say('');
   let res = null, skipped = false;
   const send = async f => (await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ act: 'manual', force: f, by, t, m: mall.i, mn: mall.n, city: mall.c, chain, status: s, cashiers: s === 'סניף סגור' ? '' : k, note: $('note').value, photo, thumb, cs: mall.s.map(i => D.chains[i].n) }) })).json();
   try {
     res = await send(force);
     /* מישהו אחר הזין את הסניף בינתיים: השרת עוצר, ורק אישור מפורש מזין שוב */
-    if (res && res.dup) { LAST[mall.i + '|' + chain] = res.dup; if (confirm(`הסניף הזה הוזן בינתיים (${fmtT(res.dup.t)}${res.dup.by ? ', ' + res.dup.by : ''}). להזין ביקור נוסף בכל זאת?`)) res = await send(true); else { res = null; skipped = true; } }
+    if (res && res.dup) { ALL.push(Object.assign({ r: rdOf(t) }, res.dup)); LAST[mall.i + '|' + chain] = res.dup; if (confirm(`הסניף הזה הוזן בינתיים (${fmtT(res.dup.t)}${res.dup.by ? ', ' + res.dup.by : ''}). להזין ביקור נוסף בכל זאת?`)) res = await send(true); else { res = null; skipped = true; } }
   } catch (err) { res = null; }
   busy = false; $('go').disabled = false; $('go').textContent = 'שמירת הביקור';
   if (skipped) { drawChains(chain); return say('הביקור לא נשמר, כי הסניף כבר הוזן.', 'err'); }
   if (!res || !res.ok) return say(res && res.error ? res.error : 'הביקור לא נשמר. בדקו את החיבור לרשת, ושהסקריפט המעודכן פרוס בגיליון.', 'err');
   store('pm_manual_rep', by);
-  const v = { m: mall.i, c: chain, t, s, by, k: s === 'סניף סגור' ? null : k };
-  if (!prev || prev.t < t) LAST[mall.i + '|' + chain] = v;
+  const v = { m: mall.i, c: chain, t, s, by, r: rdOf(t), k: s === 'סניף סגור' ? null : k };
+  ALL.push(v); if (!prev || prev.t < t) LAST[mall.i + '|' + chain] = v;
   $('log').insertAdjacentHTML('afterbegin', `<tr><td>${esc(by)}</td><td>${esc(mall.n)}</td><td>${esc(chain)}</td><td>${esc(s)}</td><td class="num">${v.k == null ? '' : v.k}</td><td class="num">${fmtT(t)}</td></tr>`);
   $('logsec').hidden = false;
   say(`נשמר: ${chain}, ${mall.n}.` + (res.finished ? ' המתחם הושלם.' : '') + ' אפשר להמשיך לסניף הבא באותו מתחם.', 'ok');

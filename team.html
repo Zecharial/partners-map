@@ -86,9 +86,10 @@ const API = "https://script.google.com/macros/s/AKfycbxhZaCkfzyOQfSsrlGWTc4DH9Ta
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmtT = t => new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-let D = null, LAST = {}, REPS = [], q = '', who = '', tab = 'all', limit = 40, open = new Set();
+let D = null, ALL = [], LAST = {}, ROUND = 1, RD = 0, REPS = [], q = '', who = '', tab = 'all', limit = 40, open = new Set();
 
 function draw() {
+  LAST = {}; ALL.forEach(v => { if ((v.r || 1) !== RD) return; const k = v.m + '|' + v.c; if (!LAST[k] || LAST[k].t < v.t) LAST[k] = v; });  // מה שהוזן בסבב שנבחר
   const rows = D.malls.map(m => {
     const cs = m.s.map(i => D.chains[i].n).sort((a, b) => a.localeCompare(b, 'he'));
     const yes = cs.filter(c => LAST[m.i + '|' + c]), no = cs.filter(c => !LAST[m.i + '|' + c]);
@@ -111,7 +112,7 @@ function draw() {
       <div class="inner">
         ${r.no.length ? `<p class="grp">עדיין לא הוזנו (${r.no.length})</p><div class="chips">${r.no.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
         ${r.yes.length ? `<p class="grp">כבר הוזנו (${r.yes.length}) · אין צורך להזין שוב</p><div class="rows">${r.yes.map(c => { const v = LAST[r.m.i + '|' + c]; return `<div class="y"><span><b>✓</b> ${esc(c)}${v.s && v.s !== 'תקין' ? ' <span class="muted">· ' + esc(v.s) + '</span>' : ''}</span><small>${esc(v.by || '')} · ${fmtT(v.t)}</small></div>`; }).join('')}</div>` : ''}
-        ${r.no.length ? `<div><a class="btn sm" href="manual.html?m=${encodeURIComponent(r.m.i)}">הזנה במתחם הזה</a></div>` : ''}
+        ${r.no.length ? `<div><a class="btn sm" href="manual.html?m=${encodeURIComponent(r.m.i)}${RD !== ROUND ? '&r=' + RD : ''}">הזנה במתחם הזה</a></div>` : ''}
       </div></details>`;
   }).join('');
   const recent = Object.values(LAST).filter(v => !who || v.by === who).sort((a, b) => b.t - a.t).slice(0, 30);
@@ -127,9 +128,11 @@ function draw() {
     <section style="margin-top:18px">
       <div class="filters">
         <input type="search" id="q" placeholder="חיפוש לפי שם מתחם או עיר" value="${esc(q)}" aria-label="חיפוש מתחם" autocomplete="off">
+${ROUND > 1 ? `<select id="rd" aria-label="סבב">${Array.from({ length: ROUND }, (_, i) => ROUND - i).map(n => `<option value="${n}"${n === RD ? ' selected' : ''}>סבב ${n}${n === ROUND ? ' (נוכחי)' : ''}</option>`).join('')}</select>` : ''}
         <select id="who" aria-label="נציג"><option value="">כל הנציגים</option>${REPS.map(n => `<option${n === who ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
       </div>
       <div class="tabs">${tabs.map(t => `<button type="button" data-tab="${t[0]}" aria-pressed="${tab === t[0]}">${t[1]} (${t[2]})</button>`).join('')}</div>
+      ${RD !== ROUND ? `<p class="sub">מוצג סבב ${RD}, סבב קודם. כדי להזין בו ביקור בוחרים בטופס תאריך מאותו סבב.</p>` : ''}
       ${who ? `<p class="sub">מוצגים מתחמים שבהם ${esc(who)} הזין לפחות סניף אחד.</p>` : ''}
       <div class="list">${mallHtml || '<div class="state">אין מתחמים שמתאימים לסינון.</div>'}</div>
       ${shown.length > limit ? `<button type="button" class="btn ghost" id="more">הצגת עוד מתחמים (${shown.length - limit})</button>` : ''}
@@ -149,16 +152,17 @@ async function load(first) {
     }
     D.addFn(r.adds);
     const live = new Set(D.malls.flatMap(m => m.s.map(i => m.i + '|' + D.chains[i].n)));
-    LAST = {}; (r.latest || []).forEach(v => { const k = v.m + '|' + v.c; if (live.has(k)) LAST[k] = v; });  // סניפים שירדו מהמיפוי לא מוצגים
-    REPS = [...new Set([...(r.reps || []), ...Object.values(LAST).map(v => v.by).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'he'));
-    $('asof').textContent = 'מעודכן ל-' + new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) + ' · לפי גיליון הביקורים, הסבב הנוכחי · מתעדכן לבד כל דקה';
+    ALL = (r.latest || []).filter(v => live.has(v.m + '|' + v.c));  // סניפים שירדו מהמיפוי לא מוצגים
+    ROUND = (r.starts || []).length + 1; if (!RD || RD > ROUND) RD = ROUND;
+    REPS = [...new Set([...(r.reps || []), ...ALL.map(v => v.by).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'he'));
+    $('asof').textContent = 'מעודכן ל-' + new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) + ' · לפי גיליון הביקורים · מתעדכן לבד כל דקה';
     draw();
   } catch (e) {
     if (first) { $('main').innerHTML = '<div class="state">הנתונים לא נטענו. בדקו את החיבור לרשת ורעננו את הדף.</div>'; $('asof').textContent = ''; }
   }
 }
 $('main').addEventListener('input', e => { if (e.target.id === 'q') { q = e.target.value; limit = 40; draw(); } });
-$('main').addEventListener('change', e => { if (e.target.id === 'who') { who = e.target.value; limit = 40; draw(); } });
+$('main').addEventListener('change', e => { if (e.target.id === 'who') { who = e.target.value; limit = 40; draw(); } if (e.target.id === 'rd') { RD = +e.target.value; limit = 40; draw(); } });
 $('main').addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; limit = 40; draw(); return; }
   if (e.target.id === 'more') { limit += 40; draw(); }
